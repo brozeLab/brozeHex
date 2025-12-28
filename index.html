@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>brozeLab Decoder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+  --bg: #0b0f19;
+  --card: #121829;
+  --border: #1f2937;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --accent: #38bdf8;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Inter, system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+.container {
+  max-width: 1000px;
+  margin: 40px auto;
+  padding: 20px;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+h1 {
+  font-size: 22px;
+  margin-bottom: 10px;
+}
+label {
+  font-size: 13px;
+  color: var(--muted);
+}
+textarea, input {
+  width: 100%;
+  margin-top: 6px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: #020617;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-family: monospace;
+  font-size: 13px;
+}
+button {
+  background: var(--accent);
+  border: none;
+  padding: 10px 18px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover { opacity: .9; }
+.result-row {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+.key {
+  color: var(--muted);
+}
+.value {
+  max-width: 70%;
+  word-break: break-all;
+}
+.selector {
+  font-size: 13px;
+  color: var(--accent);
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>EVM Advanced Calldata Decoder</h1>
+
+<div class="card">
+  <label>Transaction Input Data</label>
+  <textarea id="calldata" rows="5" placeholder="0x..."></textarea>
+
+  <label>ABI Inputs (comma separated)</label>
+  <input id="abi" placeholder="address,uint256,string,bool">
+
+  <button onclick="decode()">Decode</button>
+</div>
+
+<div class="card">
+  <div class="selector" id="selector"></div>
+  <div id="output"></div>
+</div>
+
+</div>
+
+<script>
+function strip0x(h){return h.startsWith("0x")?h.slice(2):h}
+function chunk(h){let a=[];for(let i=0;i<h.length;i+=64)a.push(h.slice(i,i+64));return a}
+function toBigInt(h){return BigInt("0x"+h)}
+
+function decode() {
+  const data = strip0x(document.getElementById("calldata").value.trim());
+  const abi = document.getElementById("abi").value.split(",").map(e=>e.trim());
+  if (!data || data.length < 8) return;
+
+  const selector = data.slice(0,8);
+  document.getElementById("selector").innerText = "Function Selector: 0x" + selector;
+
+  const body = data.slice(8);
+  const words = chunk(body);
+  const out = document.getElementById("output");
+  out.innerHTML = "";
+
+  abi.forEach((type, i) => {
+    let value = words[i];
+
+    if (type.startsWith("uint")) {
+      value = toBigInt(value).toString();
+    }
+    else if (type.startsWith("int")) {
+      let v = toBigInt(value);
+      let max = 1n << 255n;
+      value = (v >= max ? v - (max<<1n) : v).toString();
+    }
+    else if (type === "address") {
+      value = "0x" + value.slice(24);
+    }
+    else if (type === "bool") {
+      value = value.endsWith("1");
+    }
+    else if (type === "string" || type === "bytes") {
+      const offset = Number(toBigInt(value)) * 2;
+      const len = Number(toBigInt(body.slice(offset, offset+64)));
+      const raw = body.slice(offset+64, offset+64+len*2);
+      let str="";
+      for(let j=0;j<raw.length;j+=2)
+        str+=String.fromCharCode(parseInt(raw.slice(j,j+2),16));
+      value = type==="string"?str:"0x"+raw;
+    }
+    else {
+      value = "0x"+value;
+    }
+
+    out.innerHTML += `
+      <div class="result-row">
+        <div class="key">${type}</div>
+        <div class="value">${value}</div>
+      </div>
+    `;
+  });
+}
+</script>
+</body>
+</html>
